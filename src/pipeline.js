@@ -4,7 +4,7 @@ import { createTfidf } from "./tfidf.js";
 import { createDense } from "./lsa.js";
 import { createHybrid, topIndices } from "./fusion.js";
 import { analyzeQuery, compileSynonyms } from "./query.js";
-import { rerank } from "./rerank.js";
+import { rerank, historicalIntent } from "./rerank.js";
 import { SYNONYM_GROUPS } from "./synonyms.js";
 import { ConfigError } from "./errors.js";
 
@@ -84,7 +84,7 @@ export function createLab(corpus, lsa) {
         const order = topIndices(run.scores, TOP_K);
         let ranked = order.map((index) => ({ index, score: run.scores[index] }));
         const originals = new Set(analysis.terms.filter((t) => t.source !== "synonym").map((t) => t.term));
-        if (config.rerank && ranked.length) ranked = rerank(ranked, { chunks, corpus, queryTerms: originals, analyzer });
+        if (config.rerank && ranked.length) ranked = rerank(ranked, { chunks, corpus, queryTerms: originals, analyzer, intent: historicalIntent(text) });
         const results = ranked.map((r, pos) => ({
           rank: pos + 1,
           index: r.index,

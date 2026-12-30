@@ -1,5 +1,7 @@
 # Retrieval lab: measure which design finds the right passage
 
+[![tests](https://github.com/enxo7899/rag-retrieval-lab/actions/workflows/pages.yml/badge.svg)](https://github.com/enxo7899/rag-retrieval-lab/actions/workflows/pages.yml) [![live demo](https://img.shields.io/badge/live_demo-open-0f5f4a)](https://enxo7899.github.io/rag-retrieval-lab/) [![licence: MIT](https://img.shields.io/badge/licence-MIT-555)](LICENSE)
+
 Chat over your documents only works if the right passage is retrieved first. This lab compares chunkers, retrievers and a reranker on labelled questions, chooses on one half, reports on the other half, and shows when the system should refuse to answer.
 
 **▶ Live demo: https://enxo7899.github.io/rag-retrieval-lab/** (click "Try the outdated revision", then "Try an unanswerable question")
@@ -81,7 +83,7 @@ npm run dev            # demo at http://127.0.0.1:5188/
 - 84 test questions give wide intervals (about plus or minus 0.07 nDCG). Differences under about 0.05 between configurations are not proven. Query types have 6 to 20 test questions each.
 - The dense retriever is latent semantic analysis trained on 43 documents, not a neural embedding model, and it did not help. Do not read the result as "BM25 beats embeddings".
 - One global abstain threshold is weak: questions that share a few words with the corpus (for example "who is the chief executive of Drin Energy") look confident, and terse answerable questions look unsure.
-- Recency is a ranking nudge. It would also push a user who explicitly asks about an old revision towards the new one.
+- Recency is a ranking nudge. A question that names a year ("the 2025 tariffs") or a revision ("revision 1") gets that revision instead, and words like "previous", "mëparshëm" or "precedente" switch the nudge off (`historicalIntent` in `src/rerank.js`, tested in `tests/history.test.js`). A question that means the old rules without saying so still gets the current one.
 - Albanian inflection is handled by a small suffix list and synonym entries, not a stemmer. Questions in one language whose answer exists only in another language mostly fail.
 - Latency and build time are measured in one Node process and vary by machine.
 - The tuning split is used for both choosing the configuration and the threshold, and the grid of 140 configurations is searched on 127 questions, so the tuning score is slightly optimistic (0.822 against 0.814 on test).

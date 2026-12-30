@@ -46,13 +46,50 @@ export function recency(doc) {
   return Math.max(0, 1 - 0.5 * (doc.latestRevision - doc.revision));
 }
 
+const OLD_WORDS = /(?<!\p{L})(previous|prior|former|old|older|earlier|superseded|outdated|used to|before the change|vjet[eë]r\p{L}*|m[eë]parsh\p{L}*|precedent[ei]|vecchi[oaei]|prima del)(?!\p{L})/iu;
+
+/**
+ * Did the user ask about an older revision on purpose? Then the recency nudge would be wrong.
+ * Reads an explicit revision number ("revision 1", "rev. 2"), a year ("the 2025 tariffs")
+ * or a word such as "previous" or "old".
+ * @param {string} text the question as typed
+ * @returns {{historical: boolean, revision: number|null, year: number|null}}
+ */
+export function historicalIntent(text) {
+  const rev = /\b(?:revision|rev\.?|rishikimi|revisione)\s*(\d{1,2})\b/i.exec(text);
+  const year = /\b(19\d\d|20\d\d)\b/.exec(text);
+  const revision = rev ? Number(rev[1]) : null;
+  const y = year ? Number(year[1]) : null;
+  return { historical: revision !== null || y !== null || OLD_WORDS.test(text), revision, year: y };
+}
+
+/**
+ * The recency feature for one document, given what the question asked for.
+ * With no historical intent this is plain recency. With an explicit revision or year,
+ * the revision that matches it scores 1 and the others 0. With only a word like "previous",
+ * the nudge is switched off (0 for all) so the retriever and the other features decide.
+ * @param {{revision: number, latestRevision: number, title?: string, date?: string}} doc
+ * @param {ReturnType<typeof historicalIntent>} [intent]
+ */
+export function revisionFit(doc, intent) {
+  if (!intent || !intent.historical) return recency(doc);
+  if (intent.revision !== null) return doc.revision === intent.revision ? 1 : 0;
+  if (intent.year !== null) {
+    const titleYear = /\b(19\d\d|20\d\d)\b/.exec(doc.title || "");
+    const docYear = titleYear ? Number(titleYear[1]) : doc.date ? Number(doc.date.slice(0, 4)) : null;
+    return docYear === intent.year ? 1 : 0;
+  }
+  return 0;
+}
+
 /**
  * Re-order the top results using three cheap signals on top of the retriever score.
  * @param {{index: number, score: number}[]} ranked top results, best first
  * @param {{chunks: import("./chunkers.js").Chunk[], corpus: import("./corpus.js").Corpus,
- *   queryTerms: Set<string>, analyzer: import("./text.js").AnalyzerOptions, weights?: typeof RERANK_WEIGHTS}} ctx
+ *   queryTerms: Set<string>, analyzer: import("./text.js").AnalyzerOptions, weights?: typeof RERANK_WEIGHTS,
+ *   intent?: ReturnType<typeof historicalIntent>}} ctx
  */
-export function rerank(ranked, { chunks, corpus, queryTerms, analyzer, weights = RERANK_WEIGHTS }) {
+export function rerank(ranked, { chunks, corpus, queryTerms, analyzer, weights = RERANK_WEIGHTS, intent }) {
   const top = Math.max(...ranked.map((r) => r.score), 0) || 1;
   const rows = ranked.map((r) => {
     const chunk = chunks[r.index];
@@ -64,7 +101,7 @@ export function rerank(ranked, { chunks, corpus, queryTerms, analyzer, weights =
       base: r.score / top,
       proximity: proximity(tokenSpans(chunk.text, analyzer), queryTerms),
       title: queryTerms.size ? hits / queryTerms.size : 0,
-      recency: recency(doc),
+      recency: doc.latestRevision > 1 ? revisionFit(doc, intent) : recency(doc),
     };
     const rerankScore = features.base + weights.proximity * features.proximity + weights.title * features.title + weights.recency * features.recency;
     return { ...r, rerankScore, features, before: 0 };
